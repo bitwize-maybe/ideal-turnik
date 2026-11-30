@@ -1,0 +1,3 @@
+[submodule ".devcontainer/features"]
+	path = .devcontainer/features
+	url = git@github.com:bitwize-maybe/devcontainer-features.git
