@@ -1,0 +1,13 @@
+{
+  "id": "ssh-trust",
+  "version": "2.0.0",
+  "name": "Staged SSH trust",
+  "description": "Регистрирует no-replace seeding known_hosts в диспетчерах create/start из read-only монтирования потребителя.",
+  "options": {
+    "username": {
+      "type": "string",
+      "default": "atlas",
+      "description": "Существующий непривилегированный пользователь SSH trust."
+    }
+  }
+}

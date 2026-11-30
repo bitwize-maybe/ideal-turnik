@@ -1,0 +1,13 @@
+{
+  "id": "runtime-hooks",
+  "version": "1.0.0",
+  "name": "Диспетчеры запуска контейнера",
+  "description": "Устанавливает последовательные диспетчеры create/start/attach. Вызываются явно из devcontainer.json, без lifecycle-деклараций Feature.",
+  "options": {
+    "username": {
+      "type": "string",
+      "default": "atlas",
+      "description": "Существующий непривилегированный пользователь runtime-хуков."
+    }
+  }
+}
