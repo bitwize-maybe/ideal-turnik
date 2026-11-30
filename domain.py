@@ -22,7 +22,7 @@ class Deal:
     amount: Decimal
     stage: str
     client_type: str
-    recorded_on: date
+    recorded_on: date | None
     next_step_on: date | None
     comment: str
 

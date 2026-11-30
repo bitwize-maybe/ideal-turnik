@@ -13,7 +13,11 @@ def read_config() -> tuple[str, frozenset[int]]:
     if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise SystemExit("Укажите корректный токен в TELEGRAM_BOT_TOKEN.")
 
-    parts = os.environ.get("ALLOWED_CHAT_IDS", "").split(",")
+    allowed_chats = os.environ.get("ALLOWED_CHAT_IDS", "").strip()
+    if not allowed_chats:
+        return token, frozenset()
+
+    parts = allowed_chats.split(",")
     if not all(re.fullmatch(r"[+-]?[0-9]+", part.strip()) for part in parts):
         raise SystemExit("ALLOWED_CHAT_IDS: укажите целые идентификаторы чатов через запятую.")
     try:
@@ -25,8 +29,17 @@ def read_config() -> tuple[str, frozenset[int]]:
 
 def main() -> None:
     token, chat_ids = read_config()
+    proxy = os.environ.get("TELEGRAM_PROXY_URL", "").strip()
     try:
-        app = Application.builder().token(token).build()
+        builder = Application.builder().token(token)
+        if proxy:
+            try:
+                builder.proxy(proxy).get_updates_proxy(proxy)
+                app = builder.build()
+            except (ValueError, ImportError):
+                raise SystemExit("Проверьте TELEGRAM_PROXY_URL и установите зависимости из requirements.txt.") from None
+        else:
+            app = builder.build()
         app.add_handler(CommandHandler("start", make_start_handler(chat_ids)))
         app.add_handler(MessageHandler(filters.Document.ALL, make_document_handler(analyze, chat_ids)))
         app.run_polling(allowed_updates=["message"], bootstrap_retries=0)

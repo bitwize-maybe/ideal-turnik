@@ -22,13 +22,13 @@ DAY = timedelta(days=1)
 ZERO = Decimal(0)
 DATE = r"(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}(?:[./]\d{4})?)(?!\d)"
 MONTHS = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
-PAID = r"\b(?:полностью (?:оплатил[аи]?|оплачен[аоы]?)|оплатил[аи]? полностью|оплачен[аоы]? полностью|оплата (?:полностью )?поступила|деньги (?:получены|поступили)|оплачено в полном объеме)\b"
+PAID = r"\b(?:полностью (?:оплатил[аи]?|оплачен[аоы]?)|оплатил[аи]? полностью|оплачен[аоы]? полностью|оплата (?:полностью )?поступила|деньги (?:получены|поступили)|оплачено в полном объеме)\b|\bоплата (?:пришла|поступила) 100\s*%"
 UNPAID = r"\b(?:не оплат\w*|не оплачен\w*|оплат\w* не (?:поступ\w*|будет|подтверд\w*)|денег нет|не будет оплачивать)\b"
 PAYMENT = r"\b(?:оплат(?:ит|ят|им)|перевед(?:ет|ут|ем) (?:деньги|оплату)|обеща\w* (?:полную )?оплат\w*|подтверд\w* (?:дату )?оплаты|(?:согласован\w*|подтвержден\w*) (?:срок|дата) оплаты|оплата (?:будет|согласована|подтверждена)|по контракту (?:оплата|оплатят)|срок оплаты по контракту)\b"
 WAIT = r"\b(?:прос\w*|попрос\w*|жд\w*|ожида\w*|запрос\w*|нуж(?:ен|на|ны|но))\b"
 TERMINAL = {
     "duplicate": r"\b(?:дубль|дубликат|дублирует|дублирующая сделка)\b",
-    "lost": r"\b(?:проигран\w*|закрыт\w* без сделки|клиент отказал\w*|выбрали другого поставщика|сделка не состоялась)\b",
+    "lost": r"\b(?:проигран\w*|закрыт\w* без сделки|клиент отказал\w*|выбрали другого поставщика|купил[аи]? у конкурента|сделка не состоялась)\b",
 }
 
 
@@ -47,7 +47,7 @@ def normalize(deals: tuple[Deal, ...]) -> tuple[NormalizedDeal, ...]:
     return tuple(result)
 
 
-def deadline(text: str, recorded: date) -> date | None:
+def deadline(text: str, recorded: date | None) -> date | None:
     match = re.search(DATE, text)
     if match:
         value = match[1]
@@ -55,15 +55,21 @@ def deadline(text: str, recorded: date) -> date | None:
             if "-" in value:
                 return date.fromisoformat(value)
             day, month, *year = map(int, re.split(r"[./]", value))
-            return date(year[0] if year else recorded.year, month, day)
+            if year or recorded:
+                return date(year[0] if year else recorded.year, month, day)
+            return None
         except ValueError:
             return None
     named = re.search(r"\b(\d{1,2}) (" + "|".join(MONTHS) + r")(?: (\d{4}))?\b", text)
     if named:
         try:
-            return date(int(named[3]) if named[3] else recorded.year, MONTHS.index(named[2]) + 1, int(named[1]))
+            if named[3] or recorded:
+                return date(int(named[3]) if named[3] else recorded.year, MONTHS.index(named[2]) + 1, int(named[1]))
+            return None
         except ValueError:
             return None
+    if recorded is None:
+        return None
     if re.search(r"\b(?:послезавтра|завтра|сегодня)\b", text):
         offset = 2 if "послезавтра" in text else int("завтра" in text)
         return recorded + offset * DAY
@@ -124,7 +130,8 @@ def assess_deal(item: NormalizedDeal, context: Context) -> Assessment:
         decision_unconfirmed = secretary and not re.search(r"\b(?:владелец|собственник|директор) (?:сам )?(?:согласовал|подтвердил|одобрил)\b", text)
         if decision_unconfirmed:
             add("decision_unconfirmed", source)
-        if not decision_unconfirmed and re.search(r"\b(?:согласовал\w*|одобрил\w*|принял\w*) (?:кп|предложение|условия|заказ)|\b(?:кп|предложение|условия|заказ) (?:окончательно )?(?:согласован\w*|одобрен\w*)\b", text) and not re.search(r"\b(?:не|если|пока)\b[^,]*\b(?:согласовал\w*|согласован\w*|одобр\w*)\b", text):
+        agreement = re.search(r"\b(?:согласовал\w*|одобрил\w*|принял\w*) (?:кп|предложение|условия|заказ)|\b(?:кп|предложение|условия|заказ) (?:окончательно )?(?:согласован\w*|одобрен\w*|устраивает|устраивают|подходит)\b", text)
+        if agreement and not decision_unconfirmed and not re.search(r"\b(?:не|если|пока)\b[^,]*$", text[:agreement.start()]):
             add("agreed", source)
 
         for clause in re.split(r",(?!\d)|\bно\b", text):
@@ -156,6 +163,10 @@ def assess_deal(item: NormalizedDeal, context: Context) -> Assessment:
         for phrase in re.split(r",(?!\d)|\bно\b", text):
             if re.search(r"\b(?:не (?:прос\w*|попрос\w*|жд\w*|запрос\w*|нуж\w*)|не требуется)\b", phrase):
                 continue
+            if re.search(r"\b(?:выставляйте|выставьте|пришлите|отправьте|направьте)\s+(?:нам\s+)?счет\b", phrase):
+                add("invoice_requested", source)
+            if re.search(r"\b(?:пришлите|отправьте|направьте)\s+(?:нам\s+)?(?:кп|коммерческ\w* предложени\w*)\b", phrase):
+                add("proposal_requested", source)
             if re.search(WAIT, phrase):
                 if re.search(r"\bсчет[а-я]*\b", phrase) and not re.search(r"\b(?:оплатить|оплате|оплаты|позже)\s+счет\b", phrase):
                     add("invoice_requested", source)
@@ -191,7 +202,11 @@ def assess_deal(item: NormalizedDeal, context: Context) -> Assessment:
 
         step = re.search(r"\b(?:позвонить|перезвонить|связаться|уточнить|подготовить|выставить|отправить|направить|пересчитать|согласовать|проверить)\b.*", text)
         if step and not later and not re.search(r"\b(?:прос\w*|попрос\w*|не)\b[^,]*$", text[:step.start()]):
-            on = deal.next_step_on or deadline(text, deal.recorded_on)
+            prefix = re.match(DATE + r"\s*$", text[:step.start()])
+            if prefix:
+                on = deadline(prefix[1], deal.recorded_on)
+            else:
+                on = deal.next_step_on or deadline(step[0], deal.recorded_on)
             if on:
                 add("scheduled_action", source, on)
 
@@ -291,9 +306,13 @@ def action_today(item: Assessment, context: Context) -> str:
     if document := facts.get("document_requested"):
         return "Подготовить запрошенный документ или перерасчёт: «" + " ".join(document.source.split()) + "»."
     if "proposal_requested" in facts:
+        if re.search(r"\bпотребност\w* не (?:выяснял\w*|уточнял\w*)\b", clean(item.deal.comment)):
+            return "Уточнить потребность клиента, затем подготовить КП."
         return "Подготовить и отправить запрошенное коммерческое предложение."
     if item.payment_on == context.today:
         return "Проверить поступление обещанной оплаты."
+    if item.readiness == Readiness.PAYMENT and "invoice_sent" in facts:
+        return "Уточнить у плательщика статус оплаты выставленного счёта."
     return "не уверен, что делать"
 
 

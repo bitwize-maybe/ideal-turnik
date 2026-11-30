@@ -101,7 +101,9 @@ def make_document_handler(
 ) -> Handler:
     async def handle(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
         chat, message = update.effective_chat, update.effective_message
-        if chat is None or chat.id not in allowed_chat_ids or message is None or message.document is None:
+        if chat is None or message is None or message.document is None:
+            return
+        if allowed_chat_ids and chat.id not in allowed_chat_ids:
             return
         try:
             analysis_date, target = parse_caption(message.caption, today())
@@ -127,7 +129,9 @@ def make_document_handler(
 def make_start_handler(allowed_chat_ids: frozenset[int]) -> Handler:
     async def start(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
         chat, message = update.effective_chat, update.effective_message
-        if chat is None or chat.id not in allowed_chat_ids or message is None:
+        if chat is None or message is None:
+            return
+        if allowed_chat_ids and chat.id not in allowed_chat_ids:
             return
         try:
             await message.reply_text(START_TEXT, parse_mode=None)

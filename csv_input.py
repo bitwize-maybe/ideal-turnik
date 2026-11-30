@@ -15,7 +15,7 @@ HEADERS = {
     "client_type": ("Тип клиента", "Тип заказчика", "Категория клиента"),
     "recorded_on": ("Дата записи", "Дата последнего контакта", "Последний контакт", "Дата контакта", "Дата комментария"),
     "next_step_on": ("Дата следующего шага", "Следующий шаг (дата)", "Дата следующего действия"),
-    "comment": ("Комментарий", "Последний комментарий", "Примечание"),
+    "comment": ("Комментарий менеджера", "Комментарий", "Последний комментарий", "Примечание"),
 }
 
 
@@ -103,7 +103,7 @@ def parse_csv(data: bytes) -> tuple[Deal, ...]:
             seen.add(number)
             deals.append(Deal(
                 number, field("client"), field("amount", parse_money), field("stage"),
-                field("client_type"), field("recorded_on", parse_date),
+                field("client_type"), field("recorded_on", parse_date, blank=True),
                 field("next_step_on", parse_date, blank=True), field("comment", blank=True) or "",
             ))
         return tuple(deals)
